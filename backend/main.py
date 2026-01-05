@@ -20,7 +20,8 @@ app.add_middleware(
 fake_db = {
     "CARD_001": {"owner": "Nguyen Van A", "plate": "59P1-12345", "balance": 100000},
     "CARD_002": {"owner": "Tran Thi B", "plate": "29A1-99999", "balance": 50000},
-    "CARD_VIP": {"owner": "Le Van C", "plate": "51F-888.88", "balance": 9999999}
+    "CARD_VIP": {"owner": "Le Van C", "plate": "51F-888.88", "balance": 9999999},
+    "CARD_003": {"owner": "Châu Anh Khôi", "plate": "67AB07289", "balance": 1000000000}
 }
 
 class VerifyRequest(BaseModel):

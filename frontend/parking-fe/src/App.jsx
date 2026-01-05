@@ -9,7 +9,6 @@ function App() {
   const [cardId, setCardId] = useState('')
   const [verificationResult, setVerificationResult] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [step, setStep] = useState(1) // 1: Upload, 2: Capture/Detect, 3: Verify
 
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
@@ -19,71 +18,63 @@ function App() {
     if (file) {
       const url = URL.createObjectURL(file)
       setVideoSrc(url)
-      setStep(1)
       setVerificationResult(null)
       setPlateNumber('')
+      setCapturedImageURL(null)
     }
   }
 
-  const handleCapture = async () => {
-    if (!videoRef.current) return
-
-    const video = videoRef.current
-    const canvas = canvasRef.current
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight)
-
-    canvas.toBlob(async (blob) => {
-      setCapturedBlob(blob)
-      setCapturedImageURL(URL.createObjectURL(blob))
-
-      // Auto detect
-      await detectPlate(blob)
-    }, 'image/jpeg')
-  }
-
-  const detectPlate = async (blob) => {
-    setLoading(true)
-    const formData = new FormData()
-    formData.append('file', blob, 'capture.jpg')
-
-    try {
-      // Assuming backend runs on port 8000
-      const response = await axios.post('http://localhost:8000/detect', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      })
-      setPlateNumber(response.data.plate_number)
-      setStep(2)
-      setVerificationResult(null) // Reset previous verification
-    } catch (error) {
-      console.error("Detection failed:", error)
-      alert("Lỗi nhận diện biển số: " + error.message)
-    } finally {
-      setLoading(false)
+  const handleCombinedAction = async () => {
+    // 1. Validation
+    if (!cardId) {
+      alert("Vui lòng nhập Card ID trước!")
+      return
     }
-  }
-
-  const handleVerify = async () => {
-    if (!cardId || !plateNumber) {
-      alert("Vui lòng nhập Card ID và đảm bảo đã nhận diện biển số!")
+    if (!videoRef.current) {
+      alert("Vui lòng upload video!")
       return
     }
 
     setLoading(true)
+    setVerificationResult(null)
+    setPlateNumber('')
+
     try {
-      const response = await axios.post('http://localhost:8000/verify', {
-        card_id: cardId,
-        detected_plate: plateNumber
+      // 2. Capture Frame
+      const video = videoRef.current
+      const canvas = canvasRef.current
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight)
+
+      // Convert to Blob
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'))
+      setCapturedBlob(blob)
+      setCapturedImageURL(URL.createObjectURL(blob))
+
+      // 3. Detect Plate
+      const formData = new FormData()
+      formData.append('file', blob, 'capture.jpg')
+
+      // Assuming backend runs on port 8000
+      const detectResponse = await axios.post('http://localhost:8000/detect', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       })
-      setVerificationResult(response.data)
-      setStep(3)
+
+      const detectedPlate = detectResponse.data.plate_number
+      setPlateNumber(detectedPlate)
+
+      // 4. Verify
+      const verifyResponse = await axios.post('http://localhost:8000/verify', {
+        card_id: cardId,
+        detected_plate: detectedPlate
+      })
+      setVerificationResult(verifyResponse.data)
+
     } catch (error) {
-      console.error("Verification failed:", error)
-      alert("Lỗi kiểm tra: " + error.message)
+      console.error("Process failed:", error)
+      alert("Lỗi xử lý: " + (error.response?.data?.detail || error.message))
     } finally {
       setLoading(false)
     }
@@ -94,8 +85,6 @@ function App() {
     setCapturedImageURL(null)
     setPlateNumber('')
     setVerificationResult(null)
-    setStep(1)
-    // cardId remains for convenience? or clear it? keep it.
   }
 
   return (
@@ -106,11 +95,29 @@ function App() {
       </header>
 
       <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Left Column: Video & Capture */}
-        <div className="bg-white p-6 rounded-xl shadow-lg">
-          <h2 className="text-xl font-semibold mb-4 text-gray-700">1. Camera Feed (Simulation)</h2>
 
-          <div className="mb-4">
+        {/* Left Column: Input & Video */}
+        <div className="bg-white p-6 rounded-xl shadow-lg flex flex-col gap-4">
+          <h2 className="text-xl font-semibold text-gray-700">1. Nhập liệu & Video</h2>
+
+          {/* Card ID Input - Moved to top for better flow */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mã Thẻ (Card ID)</label>
+            <input
+              type="text"
+              value={cardId}
+              onChange={(e) => setCardId(e.target.value)}
+              placeholder="VD: CARD_001, CARD_002..."
+              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              *Data mẫu: CARD_001 (59P1-12345), CARD_003 (67AB07289 - Châu Anh Khôi)
+            </p>
+          </div>
+
+          {/* Video Upload */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Upload Video Giám sát</label>
             <input
               type="file"
               accept="video/*"
@@ -124,7 +131,8 @@ function App() {
             />
           </div>
 
-          <div className="relative bg-black rounded-lg overflow-hidden aspect-video flex items-center justify-center mb-4">
+          {/* Video Player */}
+          <div className="relative bg-black rounded-lg overflow-hidden aspect-video flex items-center justify-center">
             {videoSrc ? (
               <video
                 ref={videoRef}
@@ -133,109 +141,73 @@ function App() {
                 className="w-full h-full object-contain"
               />
             ) : (
-              <p className="text-gray-500">Vui lòng chọn video để bắt đầu</p>
+              <p className="text-gray-500">Vui lòng chọn video</p>
             )}
             <canvas ref={canvasRef} className="hidden" />
           </div>
 
-          <div className="flex gap-4">
-            <button
-              onClick={handleCapture}
-              disabled={!videoSrc || loading}
-              className={`flex-1 py-3 rounded-lg font-bold text-white transition-colors
-                ${!videoSrc || loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 shadow-lg'}`}
-            >
-              {loading ? "Đang xử lý..." : "BẮT BIỂN SỐ (Capture)"}
-            </button>
+          {/* Action Button */}
+          <button
+            onClick={handleCombinedAction}
+            disabled={!videoSrc || loading || !cardId}
+            className={`w-full py-4 rounded-lg font-bold text-white text-lg transition-all transform hover:scale-[1.02]
+              ${(!videoSrc || !cardId || loading)
+                ? 'bg-gray-400 cursor-not-allowed'
+                : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-xl'}`}
+          >
+            {loading ? "⏳ Đang xử lý..." : "💳 MÔ PHỎNG QUẸT THẺ"}
+          </button>
 
-            {(capturedImageURL || plateNumber) && (
-              <button
-                onClick={resetProcess}
-                className="px-4 py-3 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50"
-              >
-                🔄
-              </button>
-            )}
-
-          </div>
-
-          {capturedImageURL && (
-            <div className="mt-4 p-4 border rounded bg-gray-50">
-              <p className="text-sm text-gray-500 mb-2">Ảnh chụp:</p>
-              <img src={capturedImageURL} alt="Captured" className="h-32 object-cover rounded border" />
-            </div>
-          )}
         </div>
 
-        {/* Right Column: Controls & Results */}
+        {/* Right Column: Results */}
         <div className="flex flex-col gap-6">
 
-          {/* Recognition Result */}
-          <div className={`bg-white p-6 rounded-xl shadow-lg transition-all ${step >= 2 ? 'opacity-100' : 'opacity-50'}`}>
-            <h2 className="text-xl font-semibold mb-4 text-gray-700">2. Kết quả nhận diện</h2>
-            <div className="flex items-center gap-4">
-              <div className="flex-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Biển số phát hiện</label>
-                <input
-                  type="text"
-                  value={plateNumber}
-                  onChange={(e) => setPlateNumber(e.target.value)} // Allow manual correction
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-2xl font-mono font-bold text-center tracking-wider uppercase"
-                  placeholder="--- --"
-                />
-                <p className="text-xs text-gray-500 mt-1 italic">*Có thể sửa thủ công nếu AI nhận diện sai</p>
+          {/* Captured Image Preview */}
+          {capturedImageURL && (
+            <div className="bg-white p-6 rounded-xl shadow-lg animate-fade-in">
+              <h2 className="text-xl font-semibold mb-4 text-gray-700">2. Ảnh chụp & Biển số</h2>
+              <div className="flex gap-4 items-start">
+                <img src={capturedImageURL} alt="Captured" className="w-1/2 rounded border shadow-sm" />
+                <div className="w-1/2">
+                  <p className="text-sm text-gray-500 mb-1">Biển số nhận diện:</p>
+                  <div className="text-2xl font-mono font-bold text-gray-800 break-all p-2 bg-gray-100 rounded">
+                    {plateNumber || "..."}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Card Verification */}
-          <div className={`bg-white p-6 rounded-xl shadow-lg transition-all ${step >= 2 ? 'opacity-100' : 'opacity-50'}`}>
-            <h2 className="text-xl font-semibold mb-4 text-gray-700">3. Quẹt thẻ (Card Verification)</h2>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={cardId}
-                onChange={(e) => setCardId(e.target.value)}
-                placeholder="Nhập ID thẻ (VD: CARD_001)"
-                className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
-              />
-              <button
-                onClick={handleVerify}
-                disabled={loading || !plateNumber}
-                className="bg-green-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-green-700 disabled:bg-gray-400"
-              >
-                KIỂM TRA
-              </button>
-            </div>
-
-            {/* Hints */}
-            <div className="mt-4 text-sm text-gray-500 bg-gray-50 p-2 rounded">
-              <strong>Data mẫu:</strong> CARD_001 (59P1-12345), CARD_002 (29A1-99999)
-            </div>
-          </div>
-
-          {/* Final Result / Barrier */}
+          {/* Verification Result */}
           {verificationResult && (
-            <div className={`p-8 rounded-xl shadow-2xl text-center transform transition-all scale-100 animate-fade-in
+            <div className={`p-8 rounded-xl shadow-2xl text-center transform transition-all scale-100 animate-slide-up
                   ${verificationResult.allow ? 'bg-green-100 border-4 border-green-500' : 'bg-red-100 border-4 border-red-500'}`}>
 
-              <div className="text-6xl mb-4">
+              <div className="text-7xl mb-4">
                 {verificationResult.allow ? '✅' : '⛔'}
               </div>
 
-              <h3 className={`text-3xl font-bold mb-2 ${verificationResult.allow ? 'text-green-800' : 'text-red-800'}`}>
+              <h3 className={`text-4xl font-bold mb-2 ${verificationResult.allow ? 'text-green-800' : 'text-red-800'}`}>
                 {verificationResult.allow ? 'MỜI VÀO' : 'KHÔNG CHO PHÉP'}
               </h3>
 
-              <p className="text-xl text-gray-800 font-medium">{verificationResult.message}</p>
+              <p className="text-xl text-gray-800 font-medium mb-4">{verificationResult.message}</p>
 
               {verificationResult.details && (
-                <div className="mt-4 text-left bg-white/50 p-4 rounded text-sm">
-                  <p><strong>Chủ xe:</strong> {verificationResult.details.owner}</p>
-                  <p><strong>Số dư:</strong> {verificationResult.details.balance.toLocaleString()} VNĐ</p>
+                <div className="mt-4 text-left bg-white/60 p-5 rounded-lg text-gray-700 shadow-inner">
+                  <p className="border-b border-gray-300 pb-2 mb-2"><strong>Thông tin chủ xe:</strong></p>
+                  <p>👤 <strong>Tên:</strong> {verificationResult.details.owner}</p>
+                  <p>🚗 <strong>Biển số ĐK:</strong> {verificationResult.details.plate}</p>
+                  <p>💰 <strong>Số dư:</strong> <span className="font-mono">{verificationResult.details.balance.toLocaleString()} VNĐ</span></p>
                 </div>
               )}
+            </div>
+          )}
+
+          {!capturedImageURL && !verificationResult && (
+            <div className="flex-1 flex items-center justify-center text-gray-400 border-2 border-dashed border-gray-300 rounded-xl">
+              <p>Kết quả sẽ hiển thị ở đây</p>
             </div>
           )}
 

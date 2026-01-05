@@ -1,5 +1,6 @@
-fastapi
+onnx
+onnxruntime
+opencv-python
 uvicorn
+fastapi
 python-multipart
-opencv-python-headless
-numpy

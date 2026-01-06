@@ -1,98 +1,74 @@
 # Smart Parking Simulation Project
 
-Ứng dụng mô phỏng hệ thống kiểm soát bãi đỗ xe thông minh, bao gồm hai thành phần chính: Frontend (ReactJS) và Backend (FastAPI).
+Ứng dụng mô phỏng hệ thống kiểm soát bãi đỗ xe thông minh, tích hợp nhận diện biển số (AI) để tự động xác thực xe ra vào.
 
-Tài liệu này cung cấp hướng dẫn kỹ thuật để tích hợp module nhận diện biển số (Computer Vision) vào hệ thống.
+## 🚀 Tính Năng Chính
+- **Mô phỏng Camera**: Upload và phát video để giả lập camera giám sát.
+- **Tự động Bắt Biển Số**: Tự động chụp ảnh từ video và nhận diện biển số khi nhấn nút "Check".
+- **Xác thực Thông minh**: Đối chiếu biển số nhận diện được với mã thẻ (Card ID) trong cơ sở dữ liệu.
+- **Hiển thị Kết quả**: Thông báo "Mời vào" hoặc "Không cho phép" kèm thông tin chủ xe.
+
+## 🛠 Công Nghệ Sử Dụng
+- **Frontend**: ReactJS (Vite), Tailwind CSS.
+- **Backend**: FastAPI (Python).
+- **AI Module**: YOLOv8 & OCR (ONNX Runtime) để phát hiện và đọc biển số.
 
 ## 📂 Cấu trúc Dự án
 
 ```
 FINAL_APP/
 ├── backend/
-│   ├── ai_module.py       <-- Điểm tích hợp thuật toán AI
-│   ├── main.py            <-- API Server
-│   ├── requirements.txt   <-- Quản lý thư viện phụ thuộc
-│   └── ...
-├── frontend/              <-- Giao diện người dùng
-├── run_project.sh         <-- Script khởi chạy hệ thống
-└── ...
+│   ├── models/            <-- Chứa file model .onnx
+│   ├── ai_module.py       <-- Module xử lý AI (Detect + OCR)
+│   ├── main.py            <-- API Server (FastAPI)
+│   └── requirements.txt   <-- Thư viện Python
+├── frontend/
+│   └── parking-fe/        <-- Source code ReactJS
+├── run_project.sh         <-- Script chạy toàn bộ hệ thống
+└── PROJECT_WORKFLOW.md    <-- Tài liệu luồng hoạt động (kèm biểu đồ)
 ```
 
-## ⚙️ Cơ chế Hoạt động
+## ⚙️ Cài đặt & Chạy Chương Trình
 
-Hệ thống hoạt động theo quy trình xử lý ảnh tĩnh từ nguồn video mô phỏng:
+### Cách 1: Chạy Tự Động (Khuyến nghị)
+Bạn chỉ cần chạy file script `run_project.sh`, hệ thống sẽ tự động bật cả Backend và Frontend.
 
-1.  **Frontend Simulation**: Người dùng tải lên và phát video giám sát trên giao diện web.
-2.  **Trigger Event**: Khi sự kiện "Bắt biển số" được kích hoạt, hệ thống Frontend sẽ trích xuất **khung hình hiện tại (Frame)** dưới dạng hình ảnh.
-3.  **Backend Processing**: Hình ảnh được gửi tới Backend thông qua API. Tại đây, module AI sẽ tiếp nhận và xử lý để trích xuất thông tin biển số.
+```bash
+# Cấp quyền thực thi (chỉ cần làm 1 lần)
+chmod +x run_project.sh
 
-*Cơ chế này cho phép việc phát triển thuật toán tập trung hoàn toàn vào xử lý ảnh tĩnh (Image Processing), loại bỏ sự phức tạp của việc xử lý luồng video thời gian thực (streaming).*
+# Chạy chương trình
+./run_project.sh
+```
+Sau đó truy cập trình duyệt tại: **http://localhost:5173**
 
-## 🚀 Hướng dẫn Tích hợp
+---
 
-Việc tích hợp thuật toán nhận diện biển số được thực hiện chủ yếu tại file `backend/ai_module.py`.
+### Cách 2: Chạy Thủ Công
+Nếu muốn chạy từng thành phần riêng lẻ:
 
-### 1. Hàm Mục tiêu
-
-Cần triển khai logic xử lý trong hàm `get_license_plate`:
-
-**File:** `backend/ai_module.py`
-
-```python
-def get_license_plate(image_array: np.ndarray) -> str:
+**1. Khởi chạy Backend (Port 8000)**
+```bash
+cd backend
+pip install -r requirements.txt  # Cài thư viện (lần đầu)
+python3 -m uvicorn main:app --reload
 ```
 
-**Đặc tả Input:**
-*   `image_array` (numpy.ndarray): Hình ảnh đầu vào được decode bởi OpenCV (`cv2.imdecode`).
-*   Định dạng màu mặc định: **BGR**.
-*   Kiểu dữ liệu: `uint8`.
-
-**Đặc tả Output:**
-*   Trả về `str`: Chuỗi ký tự biển số xe sau khi nhận diện và hậu xử lý (Ví dụ: "59P1-12345").
-*   Trường hợp không nhận diện được: Trả về chuỗi rỗng `""`.
-
-### 2. Quản lý Thư viện
-
-Các thư viện hỗ trợ cho thuật toán (như PyTorch, TensorFlow, EasyOCR, Ultralytics, v.v.) cần được khai báo trong file cấu hình môi trường.
-
-**File:** `backend/requirements.txt`
-
-Ví dụ:
-```text
-fastapi
-uvicorn
-python-multipart
-opencv-python-headless
-numpy
-# Các thư viện bổ sung:
-ultralytics
-easyocr
+**2. Khởi chạy Frontend (Port 5173)**
+```bash
+cd frontend/parking-fe
+npm install  # Cài thư viện (lần đầu)
+npm run dev
 ```
 
-## 🛠 Quy trình Kiểm thử (Testing)
+## 📝 Dữ Liệu Giả Lập (Mock Data)
+Hệ thống sử dụng Database giả lập trong file `backend/main.py`. Bạn có thể sử dụng các Card ID sau để test:
 
-Để đảm bảo thuật toán hoạt động chính xác trong môi trường hệ thống, quy trình kiểm thử sau đây được khuyến nghị:
+| Card ID | Biển số | Chủ xe | Số dư | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- |
+| **CARD_001** | 59P1-12345 | Nguyen Van A | 100,000 | ✅ Hợp lệ |
+| **CARD_002** | 29A1-99999 | Tran Thi B | 50,000 | ✅ Hợp lệ |
+| **CARD_VIP** | 51F-888.88 | Le Van C | 9,999,999 | ✅ Hợp lệ |
+| **CARD_003** | 67AB07289 | Châu Anh Khôi | 1 tỷ | ✅ Hợp lệ |
 
-1.  **Cài đặt môi trường:**
-    ```bash
-    cd backend
-    pip install -r requirements.txt
-    cd ..
-    ```
-
-2.  **Khởi chạy hệ thống:**
-    Sử dụng script tự động để bật cả Backend và Frontend:
-    ```bash
-    ./run_project.sh
-    ```
-
-3.  **Thực hiện Test Case:**
-    *   Truy cập giao diện tại: [http://localhost:5173](http://localhost:5173).
-    *   Tải lên video mẫu chứa phương tiện ra/vào.
-    *   Thao tác chức năng **"BẮT BIỂN SỐ"**.
-    *   Đối chiếu kết quả hiển thị trên giao diện với kết quả mong đợi của thuật toán.
-    *   Theo dõi logs tại terminal để debug nếu có lỗi phát sinh trong quá trình thực thi (`Runtime Error`).
-
-## ⚠️ Lưu ý Kỹ thuật
-*   **Color Space**: Input image mặc định là BGR (chuẩn OpenCV). Nếu model yêu cầu RGB, cần thực hiện chuyển đổi màu: `cv2.cvtColor(image, cv2.COLOR_BGR2RGB)`.
-*   **Performance**: Hàm `get_license_plate` được gọi synchronous trong API request. Cần tối ưu thời gian xử lý (inference time) để tránh timeout hoặc trải nghiệm người dùng kém (UI loading quá lâu).
+*Lưu ý: Nếu nhập Card ID không có trong danh sách hoặc biển số nhận diện không khớp, hệ thống sẽ báo lỗi.*

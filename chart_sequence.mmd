@@ -1,0 +1,43 @@
+sequenceDiagram
+    autonumber
+    actor User as Người dùng
+    participant FE as Frontend (UI)
+    participant BE as Backend API
+    participant AI as AI Module
+    participant DB as Database
+
+    Note over User, FE: BƯỚC 1: NHẬP LIỆU
+    User->>FE: Nhập Card ID
+    User->>FE: Upload Video mô phỏng
+    
+    Note over User, FE: BƯỚC 2: KÍCH HOẠT
+    User->>FE: Nhấn nút "Mô phỏng/Check"
+    activate FE
+    FE->>FE: Chụp frame hiện tại (Canvas)
+    
+    Note over FE, AI: BƯỚC 3: NHẬN DIỆN BIỂN SỐ
+    FE->>BE: POST /detect (file ảnh)
+    activate BE
+    BE->>AI: Detect Plate (YOLO)
+    activate AI
+    AI->>AI: Cut Plate Image
+    AI->>AI: OCR (Reading Text)
+    AI-->>BE: Trả về: "59P1-12345"
+    deactivate AI
+    BE-->>FE: Trả về JSON { plate_number: "..." }
+    deactivate BE
+
+    Note over FE, DB: BƯỚC 4: XÁC THỰC
+    FE->>BE: POST /verify (card_id, detected_plate)
+    activate BE
+    BE->>DB: Query User by CardID
+    activate DB
+    DB-->>BE: Return User Info {Registered Plate}
+    deactivate DB
+    BE->>BE: Compare (Detected vs Registered)
+    BE-->>FE: Return { allow: true/false, info: ... }
+    deactivate BE
+    
+    Note over User, FE: BƯỚC 5: HIỂN THỊ
+    FE-->>User: Hiển thị Ảnh + Biển số + Kết quả (Mời vào/Cấm)
+    deactivate FE

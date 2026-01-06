@@ -1,0 +1,32 @@
+graph TD
+    User((Người dùng))
+    FE[Giao diện Frontend<br/>(ReactJS)]
+    API_Detect[API: /detect<br/>(Xử lý ảnh)]
+    API_Verify[API: /verify<br/>(Xác thực)]
+    AI_Mod[AI Module<br/>(YOLO + OCR)]
+    DB[(Database<br/>Giả lập)]
+    
+    %% Luồng 1: Input
+    User -->|1. Nhập Card ID & Chọn Video| FE
+    User -->|2. Nhấn nút Check| FE
+    
+    %% Luồng 2: Xử lý ảnh
+    FE -->|3. Chụp ảnh (Capture)| FE
+    FE -->|4. Gửi ảnh (POST)| API_Detect
+    API_Detect -->|5. Gọi hàm nhận diện| AI_Mod
+    AI_Mod -->|6. Trả về biển số (String)| API_Detect
+    API_Detect -->|7. Trả về kết quả| FE
+    
+    %% Luồng 3: Xác thực
+    FE -->|8. Gửi Card ID + Biển số| API_Verify
+    API_Verify -->|9. Lấy thông tin chủ thẻ| DB
+    DB -->|10. Trả thông tin (Owner/Plate)| API_Verify
+    API_Verify -->|11. So sánh biển số| API_Verify
+    API_Verify -->|12. Trả kết quả (Allow/Deny)| FE
+    
+    %% Luồng 4: Output
+    FE -->|13. Hiển thị thông tin & Trạng thái| User
+    
+    style FE fill:#e1f5fe,stroke:#01579b
+    style AI_Mod fill:#fff3e0,stroke:#e65100
+    style DB fill:#e8f5e9,stroke:#1b5e20
